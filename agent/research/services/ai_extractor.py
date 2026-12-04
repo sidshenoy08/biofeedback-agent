@@ -1,6 +1,13 @@
 import os
 import json
+
 from openai import OpenAI
+from pathlib import Path
+
+SCHEMA_PATH = Path(__file__).parent / "biofeedback_response.json"
+
+with open(SCHEMA_PATH, "r", encoding="utf-8") as file:
+    RESPONSE_SCHEMA = json.load(file)
 
 
 def extract_research(topic, search_results):
@@ -11,14 +18,15 @@ def extract_research(topic, search_results):
 
     client = OpenAI(api_key=api_key)
 
-    response = client.responses.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-        instructions="""
-            You are a scientific and medical technology research assistant.
+    try:
+        response = client.responses.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+            instructions="""
+                You are a scientific and medical technology research assistant.
 
-            Extract factual findings from the supplied web search results.
+                Extract factual findings from the supplied web search results.
 
-            Identify:
+                Identify:
                 - Medical devices and hardware
                 - Software, applications, and platforms
                 - Tests and assessment methods
@@ -28,58 +36,48 @@ def extract_research(topic, search_results):
                 - Pricing, when explicitly available
                 - Scientific publications and evidence
 
-            Rules:
+                Rules:
                 1. Use only information supported by the supplied sources.
                 2. Never invent specifications, prices, regulatory approvals, or capabilities.
                 3. Distinguish manufacturer claims from independent scientific evidence.
                 4. Preserve the source URL for every finding.
                 5. Mark information that requires verification.
                 6. Use null when information is not available.
-                7. Return valid JSON only.
+                """,
+            input=f"""
+                Research topic: {topic}
+
+                Search results:
+                {json.dumps(search_results, ensure_ascii=False)}
+
+                Do not include unsupported claims.
             """,
-        input=f"""
-            Research topic: {topic}
+            text={
+                "format": {
+                    "type": "json_schema",
+                    "name": RESPONSE_SCHEMA["name"],
+                    "schema": RESPONSE_SCHEMA["schema"],
+                    "strict": RESPONSE_SCHEMA["strict"]
+                }
+            }
+        )
 
-            Search results:
-            {json.dumps(search_results, ensure_ascii=False)}
+        if response.status == "incomplete" and response.incomplete_details.reason == "max_output_tokens":
+            raise Exception("Incomplete response")
 
-            Return this JSON structure:
+        message = next((item for item in response.output if item.type == "message"), None)
+        model_response = message.content[0] if message and message.content else None
 
-            {{
-                "topic": "",
-                "summary": "",
-                "devices": [],
-                "software": [],
-                "tests": [],
-                "measurements": [],
-                "scientific_evidence": [],
-                "integrations": [],
-                "pricing": [],
-                "unverified_questions": []
-            }}
+        if not model_response:
+            raise Exception("No response content")
 
-            Each device should include:
-            name, manufacturer, description, measurements,
-            sensors, capabilities, regulatory_status, source_url.
+        if model_response.type == "refusal":
+            print(model_response.refusal)
+        elif model_response.type == "output_text":
+            print(model_response.text)
+            return json.loads(model_response.text)
+        else:
+            raise Exception("No response content")
 
-            Each software item should include:
-            name, manufacturer, description, platforms,
-            measurements, integrations, pricing, source_url.
-
-            Each test should include:
-            name, method, purpose, measurements, source_url.
-
-            Each scientific evidence item should include:
-            title, authors, publication_date, doi,
-            main_finding, evidence_type, source_url.
-
-            Do not include unsupported claims.
-        """
-    )
-
-    try:
-        return json.loads(response.output_text)
-    except json.JSONDecodeError as error:
-        raise ValueError(
-            f"OpenAI did not return valid JSON: {response.output_text}"
-        ) from error
+    except Exception as e:
+        print(e)

@@ -1,7 +1,3 @@
-
-from dotenv import load_dotenv
-from pathlib import Path
-
 from .tavily_search import web_search
 from .ai_extractor import extract_research
 

@@ -1,0 +1,323 @@
+{
+  "name": "head_injury_research",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "research_category": {
+        "type": "string",
+        "enum": [
+          "HRV and autonomic nervous system",
+          "EEG and neurofeedback",
+          "EMG biofeedback",
+          "Vestibular and balance",
+          "Gait and movement",
+          "Cognitive testing",
+          "Respiratory biofeedback"
+        ]
+      },
+      "research_query": {
+        "type": "string"
+      },
+      "research_summary": {
+        "type": "string"
+      },
+      "devices": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "manufacturer": { "type": ["string", "null"] },
+            "model_name": { "type": "string" },
+            "model_number": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "product_url": { "type": ["string", "null"] },
+            "measurements_supported": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "capability_level": {
+              "type": ["string", "null"],
+              "enum": [
+                "direct",
+                "derived",
+                "estimated",
+                "indirect",
+                null
+              ]
+            },
+            "data_interfaces": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "interface_type": { "type": "string" },
+                  "available": { "type": ["boolean", "null"] },
+                  "export_format": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  },
+                  "documentation_url": {
+                    "type": ["string", "null"]
+                  },
+                  "notes": { "type": ["string", "null"] }
+                },
+                "required": [
+                  "interface_type",
+                  "available",
+                  "export_format",
+                  "documentation_url",
+                  "notes"
+                ]
+              }
+            },
+            "regulatory_status": { "type": ["string", "null"] },
+            "verification_status": {
+              "type": "string",
+              "enum": [
+                "unverified",
+                "manufacturer_confirmed",
+                "independently_verified"
+              ]
+            },
+            "source_urls": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": [
+            "manufacturer",
+            "model_name",
+            "model_number",
+            "description",
+            "product_url",
+            "measurements_supported",
+            "capability_level",
+            "data_interfaces",
+            "regulatory_status",
+            "verification_status",
+            "source_urls"
+          ]
+        }
+      },
+      "software": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "software_name": { "type": "string" },
+            "manufacturer": { "type": ["string", "null"] },
+            "software_type": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "website_url": { "type": ["string", "null"] },
+            "measurements_supported": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "integrations": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "pricing_model": { "type": ["string", "null"] },
+            "pricing_details": { "type": ["string", "null"] },
+            "verification_status": {
+              "type": "string",
+              "enum": [
+                "unverified",
+                "manufacturer_confirmed",
+                "independently_verified"
+              ]
+            },
+            "source_urls": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": [
+            "software_name",
+            "manufacturer",
+            "software_type",
+            "description",
+            "website_url",
+            "measurements_supported",
+            "integrations",
+            "pricing_model",
+            "pricing_details",
+            "verification_status",
+            "source_urls"
+          ]
+        }
+      },
+      "tests": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "test_name": { "type": "string" },
+            "clinical_purpose": { "type": ["string", "null"] },
+            "testing_method": { "type": ["string", "null"] },
+            "measurements": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "evidence_status": { "type": ["string", "null"] },
+            "source_urls": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": [
+            "test_name",
+            "clinical_purpose",
+            "testing_method",
+            "measurements",
+            "evidence_status",
+            "source_urls"
+          ]
+        }
+      },
+      "measurements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "measurement_name": { "type": "string" },
+            "description": { "type": ["string", "null"] },
+            "data_type": { "type": ["string", "null"] },
+            "canonical_unit": { "type": ["string", "null"] },
+            "measurement_category": { "type": "string" },
+            "source_urls": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": [
+            "measurement_name",
+            "description",
+            "data_type",
+            "canonical_unit",
+            "measurement_category",
+            "source_urls"
+          ]
+        }
+      },
+      "scientific_evidence": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "string" },
+            "authors": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "publication_date": { "type": ["string", "null"] },
+            "journal": { "type": ["string", "null"] },
+            "doi": { "type": ["string", "null"] },
+            "source_url": { "type": ["string", "null"] },
+            "evidence_type": { "type": ["string", "null"] },
+            "evidence_strength": { "type": ["string", "null"] },
+            "claims_supported": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "required": [
+            "title",
+            "authors",
+            "publication_date",
+            "journal",
+            "doi",
+            "source_url",
+            "evidence_type",
+            "evidence_strength",
+            "claims_supported"
+          ]
+        }
+      },
+      "integrations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "integration_name": { "type": "string" },
+            "integration_type": { "type": ["string", "null"] },
+            "device_or_software": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "documentation_url": { "type": ["string", "null"] },
+            "supported_formats": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "verification_status": {
+              "type": "string",
+              "enum": [
+                "unverified",
+                "manufacturer_confirmed",
+                "independently_verified"
+              ]
+            }
+          },
+          "required": [
+            "integration_name",
+            "integration_type",
+            "device_or_software",
+            "description",
+            "documentation_url",
+            "supported_formats",
+            "verification_status"
+          ]
+        }
+      },
+      "pricing": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "product_name": { "type": "string" },
+            "vendor": { "type": ["string", "null"] },
+            "price": { "type": ["number", "null"] },
+            "currency": { "type": ["string", "null"] },
+            "pricing_model": { "type": ["string", "null"] },
+            "subscription_required": { "type": ["boolean", "null"] },
+            "source_url": { "type": ["string", "null"] },
+            "last_verified": { "type": ["string", "null"] },
+            "pricing_notes": { "type": ["string", "null"] }
+          },
+          "required": [
+            "product_name",
+            "vendor",
+            "price",
+            "currency",
+            "pricing_model",
+            "subscription_required",
+            "source_url",
+            "last_verified",
+            "pricing_notes"
+          ]
+        }
+      }
+    },
+    "required": [
+      "research_category",
+      "research_query",
+      "research_summary",
+      "devices",
+      "software",
+      "tests",
+      "measurements",
+      "scientific_evidence",
+      "integrations",
+      "pricing"
+    ]
+  }
+}

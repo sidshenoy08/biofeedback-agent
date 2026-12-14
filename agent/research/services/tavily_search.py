@@ -1,6 +1,12 @@
 from tavily import TavilyClient
 import os
 
+from dotenv import load_dotenv
+
+import os
+
+load_dotenv()
+
 
 def web_search(query, max_results=8):
     API_KEY = os.getenv('TAVILY_API_KEY')

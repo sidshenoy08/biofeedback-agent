@@ -1,5 +1,5 @@
 {
-  "name": "head_injury_research",
+  "name": "biofeedback_research",
   "strict": true,
   "schema": {
     "type": "object",
@@ -23,30 +23,214 @@
       "research_summary": {
         "type": "string"
       },
+      "sources": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source_url": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "source_type": {
+              "type": "string",
+              "enum": [
+                "manufacturer_manual",
+                "manufacturer_website",
+                "product_specification",
+                "research_paper",
+                "clinical_study",
+                "regulatory_database",
+                "independent_review",
+                "vendor_listing",
+                "other"
+              ]
+            },
+            "publisher": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "author": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "doi": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "publication_date": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "source_url",
+            "title",
+            "source_type",
+            "publisher",
+            "author",
+            "doi",
+            "publication_date",
+            "description"
+          ]
+        }
+      },
       "devices": {
         "type": "array",
         "items": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "manufacturer": { "type": ["string", "null"] },
-            "model_name": { "type": "string" },
-            "model_number": { "type": ["string", "null"] },
-            "description": { "type": ["string", "null"] },
-            "product_url": { "type": ["string", "null"] },
+            "manufacturer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model_name": {
+              "type": "string"
+            },
+            "model_number": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "product_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "regulatory_status": {
+              "type": "string",
+              "enum": [
+                "unknown",
+                "research_only",
+                "wellness",
+                "medical_device",
+                "other"
+              ]
+            },
             "measurements_supported": {
               "type": "array",
-              "items": { "type": "string" }
-            },
-            "capability_level": {
-              "type": ["string", "null"],
-              "enum": [
-                "direct",
-                "derived",
-                "estimated",
-                "indirect",
-                null
-              ]
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "measurement_name": {
+                    "type": "string"
+                  },
+                  "capability_level": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "native",
+                      "via_software",
+                      "third_party",
+                      null
+                    ]
+                  },
+                  "output_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "raw",
+                      "processed",
+                      "derived",
+                      null
+                    ]
+                  },
+                  "verification_status": {
+                    "type": "string",
+                    "enum": [
+                      "unverified",
+                      "manufacturer_documented",
+                      "independently_verified"
+                    ]
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "source_url": {
+                          "type": "string"
+                        },
+                        "claim_title": {
+                          "type": "string"
+                        },
+                        "claim_description": {
+                          "type": "string"
+                        },
+                        "evidence_excerpt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "evidence_direction": {
+                          "type": "string",
+                          "enum": [
+                            "supports",
+                            "contradicts",
+                            "neutral"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "source_url",
+                        "claim_title",
+                        "claim_description",
+                        "evidence_excerpt",
+                        "evidence_direction"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "measurement_name",
+                  "capability_level",
+                  "output_type",
+                  "verification_status",
+                  "notes",
+                  "evidence"
+                ]
+              }
             },
             "data_interfaces": {
               "type": "array",
@@ -54,16 +238,33 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "interface_type": { "type": "string" },
-                  "available": { "type": ["boolean", "null"] },
+                  "interface_type": {
+                    "type": "string"
+                  },
+                  "available": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
                   "export_format": {
                     "type": "array",
-                    "items": { "type": "string" }
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "documentation_url": {
-                    "type": ["string", "null"]
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
-                  "notes": { "type": ["string", "null"] }
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 },
                 "required": [
                   "interface_type",
@@ -74,18 +275,44 @@
                 ]
               }
             },
-            "regulatory_status": { "type": ["string", "null"] },
-            "verification_status": {
-              "type": "string",
-              "enum": [
-                "unverified",
-                "manufacturer_confirmed",
-                "independently_verified"
-              ]
-            },
-            "source_urls": {
+            "evidence": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source_url": {
+                    "type": "string"
+                  },
+                  "claim_title": {
+                    "type": "string"
+                  },
+                  "claim_description": {
+                    "type": "string"
+                  },
+                  "evidence_excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "evidence_direction": {
+                    "type": "string",
+                    "enum": [
+                      "supports",
+                      "contradicts",
+                      "neutral"
+                    ]
+                  }
+                },
+                "required": [
+                  "source_url",
+                  "claim_title",
+                  "claim_description",
+                  "evidence_excerpt",
+                  "evidence_direction"
+                ]
+              }
             }
           },
           "required": [
@@ -94,12 +321,10 @@
             "model_number",
             "description",
             "product_url",
-            "measurements_supported",
-            "capability_level",
-            "data_interfaces",
             "regulatory_status",
-            "verification_status",
-            "source_urls"
+            "measurements_supported",
+            "data_interfaces",
+            "evidence"
           ]
         }
       },
@@ -109,32 +334,192 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "software_name": { "type": "string" },
-            "manufacturer": { "type": ["string", "null"] },
-            "software_type": { "type": ["string", "null"] },
-            "description": { "type": ["string", "null"] },
-            "website_url": { "type": ["string", "null"] },
+            "software_name": {
+              "type": "string"
+            },
+            "manufacturer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "software_type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "website_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "product_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "measurements_supported": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "measurement_name": {
+                    "type": "string"
+                  },
+                  "capability_level": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "native",
+                      "via_software",
+                      "third_party",
+                      null
+                    ]
+                  },
+                  "output_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "raw",
+                      "processed",
+                      "derived",
+                      null
+                    ]
+                  },
+                  "verification_status": {
+                    "type": "string",
+                    "enum": [
+                      "unverified",
+                      "manufacturer_documented",
+                      "independently_verified"
+                    ]
+                  },
+                  "notes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "source_url": {
+                          "type": "string"
+                        },
+                        "claim_title": {
+                          "type": "string"
+                        },
+                        "claim_description": {
+                          "type": "string"
+                        },
+                        "evidence_excerpt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "evidence_direction": {
+                          "type": "string",
+                          "enum": [
+                            "supports",
+                            "contradicts",
+                            "neutral"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "source_url",
+                        "claim_title",
+                        "claim_description",
+                        "evidence_excerpt",
+                        "evidence_direction"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "measurement_name",
+                  "capability_level",
+                  "output_type",
+                  "verification_status",
+                  "notes",
+                  "evidence"
+                ]
+              }
             },
             "integrations": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             },
-            "pricing_model": { "type": ["string", "null"] },
-            "pricing_details": { "type": ["string", "null"] },
-            "verification_status": {
-              "type": "string",
-              "enum": [
-                "unverified",
-                "manufacturer_confirmed",
-                "independently_verified"
+            "pricing_model": {
+              "type": [
+                "string",
+                "null"
               ]
             },
-            "source_urls": {
+            "pricing_details": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source_url": {
+                    "type": "string"
+                  },
+                  "claim_title": {
+                    "type": "string"
+                  },
+                  "claim_description": {
+                    "type": "string"
+                  },
+                  "evidence_excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "evidence_direction": {
+                    "type": "string",
+                    "enum": [
+                      "supports",
+                      "contradicts",
+                      "neutral"
+                    ]
+                  }
+                },
+                "required": [
+                  "source_url",
+                  "claim_title",
+                  "claim_description",
+                  "evidence_excerpt",
+                  "evidence_direction"
+                ]
+              }
             }
           },
           "required": [
@@ -143,41 +528,12 @@
             "software_type",
             "description",
             "website_url",
+            "product_url",
             "measurements_supported",
             "integrations",
             "pricing_model",
             "pricing_details",
-            "verification_status",
-            "source_urls"
-          ]
-        }
-      },
-      "tests": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "test_name": { "type": "string" },
-            "clinical_purpose": { "type": ["string", "null"] },
-            "testing_method": { "type": ["string", "null"] },
-            "measurements": {
-              "type": "array",
-              "items": { "type": "string" }
-            },
-            "evidence_status": { "type": ["string", "null"] },
-            "source_urls": {
-              "type": "array",
-              "items": { "type": "string" }
-            }
-          },
-          "required": [
-            "test_name",
-            "clinical_purpose",
-            "testing_method",
-            "measurements",
-            "evidence_status",
-            "source_urls"
+            "evidence"
           ]
         }
       },
@@ -187,14 +543,39 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "measurement_name": { "type": "string" },
-            "description": { "type": ["string", "null"] },
-            "data_type": { "type": ["string", "null"] },
-            "canonical_unit": { "type": ["string", "null"] },
-            "measurement_category": { "type": "string" },
+            "measurement_name": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "data_type": {
+              "type": "string",
+              "enum": [
+                "numeric",
+                "categorical",
+                "waveform",
+                "event",
+                "derived"
+              ]
+            },
+            "canonical_unit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "measurement_category": {
+              "type": "string"
+            },
             "source_urls": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -213,20 +594,56 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "title": { "type": "string" },
+            "title": {
+              "type": "string"
+            },
             "authors": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             },
-            "publication_date": { "type": ["string", "null"] },
-            "journal": { "type": ["string", "null"] },
-            "doi": { "type": ["string", "null"] },
-            "source_url": { "type": ["string", "null"] },
-            "evidence_type": { "type": ["string", "null"] },
-            "evidence_strength": { "type": ["string", "null"] },
+            "publication_date": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "journal": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "doi": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence_type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence_strength": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "claims_supported": {
               "type": "array",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -241,83 +658,17 @@
             "claims_supported"
           ]
         }
-      },
-      "integrations": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "integration_name": { "type": "string" },
-            "integration_type": { "type": ["string", "null"] },
-            "device_or_software": { "type": ["string", "null"] },
-            "description": { "type": ["string", "null"] },
-            "documentation_url": { "type": ["string", "null"] },
-            "supported_formats": {
-              "type": "array",
-              "items": { "type": "string" }
-            },
-            "verification_status": {
-              "type": "string",
-              "enum": [
-                "unverified",
-                "manufacturer_confirmed",
-                "independently_verified"
-              ]
-            }
-          },
-          "required": [
-            "integration_name",
-            "integration_type",
-            "device_or_software",
-            "description",
-            "documentation_url",
-            "supported_formats",
-            "verification_status"
-          ]
-        }
-      },
-      "pricing": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "product_name": { "type": "string" },
-            "vendor": { "type": ["string", "null"] },
-            "price": { "type": ["number", "null"] },
-            "currency": { "type": ["string", "null"] },
-            "pricing_model": { "type": ["string", "null"] },
-            "subscription_required": { "type": ["boolean", "null"] },
-            "source_url": { "type": ["string", "null"] },
-            "last_verified": { "type": ["string", "null"] },
-            "pricing_notes": { "type": ["string", "null"] }
-          },
-          "required": [
-            "product_name",
-            "vendor",
-            "price",
-            "currency",
-            "pricing_model",
-            "subscription_required",
-            "source_url",
-            "last_verified",
-            "pricing_notes"
-          ]
-        }
       }
     },
     "required": [
       "research_category",
       "research_query",
       "research_summary",
+      "sources",
       "devices",
       "software",
-      "tests",
       "measurements",
-      "scientific_evidence",
-      "integrations",
-      "pricing"
+      "scientific_evidence"
     ]
   }
 }

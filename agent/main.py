@@ -8,7 +8,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "biofeedback_research.settings")
 django.setup()
 
 from research.services.research_agent import run_research
-from research.services.db_writer import save_devices, save_software, save_measurements
+from research.services.db_writer import save_devices, save_software, save_measurements, save_device_measurements
 
 DATA_DIR = Path(__file__).resolve().parent
 
@@ -25,3 +25,6 @@ if __name__ == "__main__":
     save_devices(devices)
     save_software(software_list)
     save_measurements(measurements)
+
+    for device in devices:
+        save_device_measurements(device.get("model_name"), device.get("measurements_supported"))

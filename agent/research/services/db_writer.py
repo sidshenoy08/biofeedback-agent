@@ -1,17 +1,37 @@
 import uuid
+import re
+from difflib import SequenceMatcher
 
 from django.utils.text import slugify
 
-from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements
+from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements
 
 
-VALID_MEASUREMENT_DATA_TYPES = [
+VALID_MEASUREMENT_DATA_TYPES = {
     "numeric",
     "categorical",
     "waveform",
     "event",
     "derived"
-]
+}
+
+VALID_CAPABILITY_LEVELS = {
+    "native",
+    "via_software",
+    "third_party"
+}
+
+VALID_OUTPUT_TYPES = {
+    "raw",
+    "processed",
+    "derived"
+}
+
+VALID_VERIFICATION_STATUSES = {
+    "unverified",
+    "manufacturer_documented",
+    "independently_verified"
+}
 
 
 def create_or_get_manufacturer(manufacturer_name):
@@ -41,9 +61,9 @@ def save_devices(devices):
 
         # check for device record by manufacturer id and device name if manufacturer exists
         if manufacturer:
-            device_row = DeviceModels.objects.filter(model_name=device_name, manufacturer_id=manufacturer.id).first()
+            device_row = DeviceModels.objects.filter(model_name=device_name.strip(), manufacturer_id=manufacturer.id).first()
         else: # else search for device name
-            device_row = DeviceModels.objects.filter(model_name=device_name).first()
+            device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
 
         # if device record already exists, update certain fields
         if device_row:
@@ -66,6 +86,7 @@ def save_devices(devices):
             )
 
         device_row.save()
+
 
 
 def save_software(software_list):
@@ -165,3 +186,110 @@ def save_measurements(measurements):
             )
 
         measurement_row.save()
+
+
+def normalize_measurement_name(name):
+    name = name.lower().strip()
+    name = re.sub(r"\([^)]*\)", "", name)
+    name = re.sub(r"[^a-z0-9\s]", " ", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip()
+
+
+def find_measurement(measurement_name):
+    normalized_measurement_name = normalize_measurement_name(measurement_name)
+
+    measurements = Measurements.objects.all()
+
+    # first: exact normalized match
+    for measurement in measurements:
+        db_name = normalize_measurement_name(measurement.name)
+
+        if normalized_measurement_name == db_name:
+            return measurement
+
+    # second: similarity matching - if no db record found
+    best_match = None
+    best_score = 0
+
+    for measurement in measurements:
+        db_name = normalize_measurement_name(measurement.name)
+
+        score = SequenceMatcher(
+            None,
+            normalized_measurement_name,
+            db_name
+        ).ratio()
+
+        if score > best_score:
+            best_score = score
+            best_match = measurement
+
+    # Only accept very high similarity
+    if best_score >= 0.90:
+        return best_match
+
+    return None
+
+
+def save_device_measurements(device_name, measurements_supported):
+    if not device_name:
+        return
+
+    device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
+
+    if not device_row:
+        return
+
+    for measurement in measurements_supported:
+        measurement_name = measurement.get("measurement_name")
+
+        if not measurement_name:
+            continue
+
+        capability_level = measurement.get("capability_level")
+        output_type = measurement.get("output_type")
+        verification_status = measurement.get("verification_status")
+
+        if isinstance(capability_level, str):
+            capability_level = capability_level.strip().lower()
+        if capability_level not in VALID_CAPABILITY_LEVELS:
+            print(f"Invalid capability level: {capability_level}")
+            continue
+
+        if isinstance(output_type, str):
+            output_type = output_type.strip().lower()
+        if output_type not in VALID_OUTPUT_TYPES:
+            print(f"Invalid output type: {output_type}")
+            continue
+
+        if isinstance(verification_status, str):
+            verification_status = verification_status.strip().lower()
+        if not verification_status or verification_status not in VALID_VERIFICATION_STATUSES:
+            print(f"Invalid verification status: {verification_status}")
+            verification_status = "unverified"
+
+        extracted_measurement_row = find_measurement(measurement_name)
+        if not extracted_measurement_row:
+            continue
+
+        device_measurement = DeviceMeasurements.objects.filter(device_model=device_row,measurement=extracted_measurement_row).first()
+
+        if device_measurement:
+            device_measurement.capability_level = capability_level
+            device_measurement.output_type = output_type
+            device_measurement.verification_status = verification_status
+            if measurement.get("notes"):
+                device_measurement.measurement_notes = measurement["notes"]
+        else:
+            device_measurement = DeviceMeasurements(
+                id=uuid.uuid4(),
+                device_model=device_row,
+                measurement=extracted_measurement_row,
+                capability_level=capability_level,
+                output_type=output_type,
+                verification_status=verification_status,
+                measurement_notes=measurement.get("notes")
+            )
+
+        device_measurement.save()

@@ -71,7 +71,7 @@ class DeviceMeasurements(models.Model):
     measurement = models.ForeignKey('Measurements', models.DO_NOTHING)
     capability_level = models.CharField(max_length=30)
     output_type = models.CharField(max_length=30)
-    measurement_notes = models.TextField(blank=True, null=True)
+    notes = models.TextField(blank=True, null=True)
     verification_status = models.CharField(max_length=30, default='unverified')
     created_at = models.DateTimeField(db_default=Now())
 

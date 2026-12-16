@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 
 from django.utils.text import slugify
 
-from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements
+from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements
 
 
 VALID_MEASUREMENT_DATA_TYPES = {
@@ -280,7 +280,7 @@ def save_device_measurements(device_name, measurements_supported):
             device_measurement.output_type = output_type
             device_measurement.verification_status = verification_status
             if measurement.get("notes"):
-                device_measurement.measurement_notes = measurement["notes"]
+                device_measurement.notes = measurement["notes"]
         else:
             device_measurement = DeviceMeasurements(
                 id=uuid.uuid4(),
@@ -289,7 +289,70 @@ def save_device_measurements(device_name, measurements_supported):
                 capability_level=capability_level,
                 output_type=output_type,
                 verification_status=verification_status,
-                measurement_notes=measurement.get("notes")
+                notes=measurement.get("notes")
             )
 
         device_measurement.save()
+
+
+def save_software_measurements(software_name, measurements_supported):
+    if not software_name:
+        return
+
+    software_row = SoftwareProducts.objects.filter(software_name=software_name.strip()).first()
+
+    if not software_row:
+        return
+
+    for measurement in measurements_supported:
+        measurement_name = measurement.get("measurement_name")
+
+        if not measurement_name:
+            continue
+
+        capability_level = measurement.get("capability_level")
+        output_type = measurement.get("output_type")
+        verification_status = measurement.get("verification_status")
+
+        if isinstance(capability_level, str):
+            capability_level = capability_level.strip().lower()
+        if capability_level not in VALID_CAPABILITY_LEVELS:
+            print(f"Invalid capability level: {capability_level}")
+            continue
+
+        if isinstance(output_type, str):
+            output_type = output_type.strip().lower()
+        if output_type not in VALID_OUTPUT_TYPES:
+            print(f"Invalid output type: {output_type}")
+            continue
+
+        if isinstance(verification_status, str):
+            verification_status = verification_status.strip().lower()
+        if not verification_status or verification_status not in VALID_VERIFICATION_STATUSES:
+            print(f"Invalid verification status: {verification_status}")
+            verification_status = "unverified"
+
+        extracted_measurement_row = find_measurement(measurement_name)
+        if not extracted_measurement_row:
+            continue
+
+        software_measurement = SoftwareMeasurements.objects.filter(software_product=software_row,measurement=extracted_measurement_row).first()
+
+        if software_measurement:
+            software_measurement.capability_level = capability_level
+            software_measurement.output_type = output_type
+            software_measurement.verification_status = verification_status
+            if measurement.get("notes"):
+                software_measurement.notes = measurement["notes"]
+        else:
+            software_measurement = SoftwareMeasurements(
+                id=uuid.uuid4(),
+                software_product=software_row,
+                measurement=extracted_measurement_row,
+                capability_level=capability_level,
+                output_type=output_type,
+                verification_status=verification_status,
+                notes=measurement.get("notes")
+            )
+
+        software_measurement.save()

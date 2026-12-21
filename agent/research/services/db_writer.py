@@ -1,10 +1,12 @@
 import uuid
 import re
 from difflib import SequenceMatcher
+from url_normalize import url_normalize
+from datetime import date
 
 from django.utils.text import slugify
 
-from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements
+from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements, ResearchSources
 
 
 VALID_MEASUREMENT_DATA_TYPES = {
@@ -31,6 +33,18 @@ VALID_VERIFICATION_STATUSES = {
     "unverified",
     "manufacturer_documented",
     "independently_verified"
+}
+
+VALID_SOURCE_TYPES = {
+    "manufacturer_manual",
+    "manufacturer_website",
+    "product_specification",
+    "research_paper",
+    "clinical_study",
+    "regulatory_database",
+    "independent_review",
+    "vendor_listing",
+    "other"
 }
 
 
@@ -86,7 +100,6 @@ def save_devices(devices):
             )
 
         device_row.save()
-
 
 
 def save_software(software_list):
@@ -356,3 +369,85 @@ def save_software_measurements(software_name, measurements_supported):
             )
 
         software_measurement.save()
+
+
+def parse_date(date_stamp):
+    if not date_stamp:
+        return None
+
+    try:
+        # handle YYYY-MM - incomplete
+        if len(date_stamp) == 7:
+            return date.fromisoformat(date_stamp + "-01")
+
+        # handle YYYY-MM-DD - complete
+        return date.fromisoformat(date_stamp)
+
+    except (ValueError, TypeError):
+        print(f"Invalid publication date: {date_stamp}")
+        return None
+
+
+def save_sources(sources):
+    for source in sources:
+        source_title = source.get("title")
+        source_url = source.get("source_url")
+
+        # skip source if no source title or url provided
+        if not source_title or not source_url:
+            continue
+
+        canonical_url = url_normalize(source_url)
+        source_doi = source.get("doi")
+        if isinstance(source_doi, str):
+            source_doi = source_doi.strip()
+
+        # check if source record already exists by looking up doi (if available) and canonical url
+        if source_doi:
+            source_row = ResearchSources.objects.filter(doi=source_doi, canonical_url=canonical_url).first()
+        else:
+            source_row = ResearchSources.objects.filter(canonical_url=canonical_url).first()
+
+        publication_date = parse_date(source.get("publication_date"))
+
+        # check if source type is valid based on schema definition
+        source_type = source.get("source_type")
+        if isinstance(source_type, str):
+            source_type = source_type.strip().lower()
+        if not source_type or source_type not in VALID_SOURCE_TYPES:
+            print(f"Invalid source type: {source_type}")
+            source_type = "other"
+
+        # if source record already exists, update certain fields
+        if source_row:
+            source_row.source_type = source_type
+
+            if source.get("publisher"):
+                source_row.publisher = source["publisher"]
+
+            if source.get("author"):
+                source_row.regulatory_status = source["author"]
+
+            if source.get("doi"):
+                source_row.doi = source["doi"]
+
+            if publication_date:
+                source_row.publication_date = publication_date
+
+            if source.get("description"):
+                source_row.description = source["description"]
+        else:
+            source_row = ResearchSources(
+                id=uuid.uuid4(),
+                title=source_title,
+                source_type=source_type,
+                publisher=source.get("publisher"),
+                author=source.get("author"),
+                source_url=source_url,
+                canonical_url=canonical_url,
+                doi=source.get("doi"),
+                publication_date=publication_date if publication_date else None,
+                description=source.get("description")
+            )
+
+        source_row.save()

@@ -3,10 +3,11 @@ import re
 from difflib import SequenceMatcher
 from url_normalize import url_normalize
 from datetime import date
+from django.utils import timezone
 
 from django.utils.text import slugify
 
-from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements, ResearchSources
+from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements, ResearchSources, ResearchRuns, ResearchRunSources, DeviceEvidence
 
 
 VALID_MEASUREMENT_DATA_TYPES = {
@@ -47,6 +48,12 @@ VALID_SOURCE_TYPES = {
     "other"
 }
 
+VALID_EVIDENCE_DIRECTIONS = {
+    "supports",
+    "contradicts",
+    "neutral"
+}
+
 
 def create_or_get_manufacturer(manufacturer_name):
     if not manufacturer_name:
@@ -64,42 +71,42 @@ def create_or_get_manufacturer(manufacturer_name):
         return manufacturer_row
 
 
-def save_devices(devices):
-    for device in devices:
-        manufacturer = create_or_get_manufacturer(device["manufacturer"])
-        device_name = device.get("model_name")
+def save_devices(device):
+    manufacturer = create_or_get_manufacturer(device["manufacturer"])
+    device_name = device.get("model_name")
 
-        # skip device if no name included
-        if not device_name:
-            continue
+    # skip device if no name included
+    if not device_name:
+        return None
 
-        # check for device record by manufacturer id and device name if manufacturer exists
-        if manufacturer:
-            device_row = DeviceModels.objects.filter(model_name=device_name.strip(), manufacturer_id=manufacturer.id).first()
-        else: # else search for device name
-            device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
+    # check for device record by manufacturer id and device name if manufacturer exists
+    if manufacturer:
+        device_row = DeviceModels.objects.filter(model_name=device_name.strip(), manufacturer_id=manufacturer.id).first()
+    else: # else search for device name
+        device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
 
-        # if device record already exists, update certain fields
-        if device_row:
-            if device.get("description"):
-                device_row.description = device["description"]
+    # if device record already exists, update certain fields
+    if device_row:
+        if device.get("description"):
+            device_row.description = device["description"]
 
-            if device.get("regulatory_status"):
-                device_row.regulatory_status = device["regulatory_status"]
+        if device.get("regulatory_status"):
+            device_row.regulatory_status = device["regulatory_status"]
 
-            if device.get("model_number"):
-                device_row.model_number = device["model_number"]
-        else:
-            device_row = DeviceModels(
-                id=uuid.uuid4(),
-                manufacturer_id=manufacturer.id if manufacturer else None,
-                model_name=device_name,
-                model_number=device.get("model_number"),
-                description=device.get("description"),
-                regulatory_status=device.get("regulatory_status")
-            )
+        if device.get("model_number"):
+            device_row.model_number = device["model_number"]
+    else:
+        device_row = DeviceModels(
+            id=uuid.uuid4(),
+            manufacturer_id=manufacturer.id if manufacturer else None,
+            model_name=device_name,
+            model_number=device.get("model_number"),
+            description=device.get("description"),
+            regulatory_status=device.get("regulatory_status")
+        )
 
-        device_row.save()
+    device_row.save()
+    return device_row
 
 
 def save_software(software_list):
@@ -201,6 +208,40 @@ def save_measurements(measurements):
         measurement_row.save()
 
 
+def create_research_run(topic, search_queries=None):
+    research_run = ResearchRuns(
+        id=uuid.uuid4(),
+        topic=topic,
+        status="running",
+        started_at=timezone.now(),
+        search_queries=search_queries or [],
+        sources_found=0,
+        entities_extracted=0
+    )
+
+    research_run.save()
+    return research_run
+
+
+def save_research_run_sources(research_run, sources):
+    for source in sources:
+        ResearchRunSources.objects.get_or_create(
+            research_run=research_run,
+            source=source
+        )
+
+
+def complete_research_run(research_run, status, sources_found, entities_extracted, error_message=None):
+    research_run.status = status
+    research_run.completed_at = timezone.now()
+    research_run.sources_found = sources_found
+    research_run.entities_extracted = entities_extracted
+    research_run.error_message = error_message
+
+    research_run.save()
+    return research_run
+
+
 def normalize_measurement_name(name):
     name = name.lower().strip()
     name = re.sub(r"\([^)]*\)", "", name)
@@ -245,14 +286,17 @@ def find_measurement(measurement_name):
     return None
 
 
-def save_device_measurements(device_name, measurements_supported):
-    if not device_name:
-        return
-
-    device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
+def save_device_measurements(device_row, measurements_supported):
+    saved_device_measurements = []
 
     if not device_row:
-        return
+        return []
+
+    if not device_row:
+        return []
+
+    if not measurements_supported:
+        return []
 
     for measurement in measurements_supported:
         measurement_name = measurement.get("measurement_name")
@@ -306,6 +350,12 @@ def save_device_measurements(device_name, measurements_supported):
             )
 
         device_measurement.save()
+        saved_device_measurements.append({
+            "extracted_measurement": measurement,
+            "device_measurement": device_measurement
+        })
+
+    return saved_device_measurements
 
 
 def save_software_measurements(software_name, measurements_supported):
@@ -389,6 +439,8 @@ def parse_date(date_stamp):
 
 
 def save_sources(sources):
+    saved_sources = []
+
     for source in sources:
         source_title = source.get("title")
         source_url = source.get("source_url")
@@ -402,9 +454,9 @@ def save_sources(sources):
         if isinstance(source_doi, str):
             source_doi = source_doi.strip()
 
-        # check if source record already exists by looking up doi (if available) and canonical url
+        # check if source record already exists by looking up doi (if available) or canonical url as backup
         if source_doi:
-            source_row = ResearchSources.objects.filter(doi=source_doi, canonical_url=canonical_url).first()
+            source_row = ResearchSources.objects.filter(doi=source_doi).first()
         else:
             source_row = ResearchSources.objects.filter(canonical_url=canonical_url).first()
 
@@ -426,7 +478,7 @@ def save_sources(sources):
                 source_row.publisher = source["publisher"]
 
             if source.get("author"):
-                source_row.regulatory_status = source["author"]
+                source_row.author = source["author"]
 
             if source.get("doi"):
                 source_row.doi = source["doi"]
@@ -451,3 +503,116 @@ def save_sources(sources):
             )
 
         source_row.save()
+        saved_sources.append(source_row)
+
+    return saved_sources
+
+
+def save_device_evidence(device_row, device_evidence, research_run):
+    saved_evidence = []
+
+    if not device_row or not device_evidence or not research_run:
+        return saved_evidence
+
+    for evidence in device_evidence:
+        source_url = evidence.get("source_url")
+
+        if not source_url:
+            continue
+
+        canonical_url = url_normalize(source_url)
+
+        source_row = ResearchSources.objects.filter(
+            canonical_url=canonical_url
+        ).first()
+
+        if not source_row:
+            print(f"Evidence source not found: {source_url}")
+            continue
+
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
+        evidence_direction = evidence.get("evidence_direction")
+
+        if isinstance(evidence_direction, str):
+            evidence_direction = evidence_direction.strip().lower()
+
+        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
+            print(f"Invalid evidence direction: {evidence_direction}")
+            evidence_direction = "neutral"
+
+        evidence_row = DeviceEvidence(
+            id=uuid.uuid4(),
+            source=source_row,
+            research_run=research_run,
+            device_model=device_row,
+            claim_title=claim_title,
+            claim_description=claim_description,
+            evidence_excerpt=evidence.get("evidence_excerpt"),
+            evidence_direction=evidence_direction,
+            verification_status="unreviewed"
+        )
+
+        evidence_row.save()
+        saved_evidence.append(evidence_row)
+
+    return saved_evidence
+
+
+def save_device_measurement_evidence(device_measurement_row, measurement_evidence, research_run):
+    saved_evidence = []
+
+    if not device_measurement_row or not measurement_evidence or not research_run:
+        return saved_evidence
+
+    for evidence in measurement_evidence:
+        source_url = evidence.get("source_url")
+
+        if not source_url:
+            continue
+
+        canonical_url = url_normalize(source_url)
+
+        source_row = ResearchSources.objects.filter(
+            canonical_url=canonical_url
+        ).first()
+
+        if not source_row:
+            print(f"Evidence source not found: {source_url}")
+            continue
+
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
+        evidence_direction = evidence.get("evidence_direction")
+
+        if isinstance(evidence_direction, str):
+            evidence_direction = evidence_direction.strip().lower()
+
+        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
+            print(f"Invalid evidence direction: {evidence_direction}")
+            evidence_direction = "neutral"
+
+        evidence_row = DeviceEvidence(
+            id=uuid.uuid4(),
+            source=source_row,
+            research_run=research_run,
+            device_measurement=device_measurement_row,
+            claim_title=claim_title,
+            claim_description=claim_description,
+            evidence_excerpt=evidence.get("evidence_excerpt"),
+            evidence_direction=evidence_direction,
+            verification_status="unreviewed"
+        )
+
+        evidence_row.save()
+        saved_evidence.append(evidence_row)
+
+    return saved_evidence

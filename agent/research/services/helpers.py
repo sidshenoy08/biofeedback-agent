@@ -1,0 +1,27 @@
+import re
+from datetime import date
+
+
+def normalize_measurement_name(name):
+    name = name.lower().strip()
+    name = re.sub(r"\([^)]*\)", "", name)
+    name = re.sub(r"[^a-z0-9\s]", " ", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip()
+
+
+def parse_date(date_stamp):
+    if not date_stamp:
+        return None
+
+    try:
+        # handle YYYY-MM - incomplete
+        if len(date_stamp) == 7:
+            return date.fromisoformat(date_stamp + "-01")
+
+        # handle YYYY-MM-DD - complete
+        return date.fromisoformat(date_stamp)
+
+    except (ValueError, TypeError):
+        print(f"Invalid date: {date_stamp}")
+        return None

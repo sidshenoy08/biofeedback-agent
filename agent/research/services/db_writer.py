@@ -1,59 +1,13 @@
 import uuid
-import re
 from difflib import SequenceMatcher
 from url_normalize import url_normalize
-from datetime import date
-from django.utils import timezone
 
+from django.utils import timezone
 from django.utils.text import slugify
 
-from ..models import Manufacturers, DeviceModels, SoftwareProducts, Measurements, DeviceMeasurements, SoftwareMeasurements, ResearchSources, ResearchRuns, ResearchRunSources, DeviceEvidence
-
-
-VALID_MEASUREMENT_DATA_TYPES = {
-    "numeric",
-    "categorical",
-    "waveform",
-    "event",
-    "derived"
-}
-
-VALID_CAPABILITY_LEVELS = {
-    "native",
-    "via_software",
-    "third_party"
-}
-
-VALID_OUTPUT_TYPES = {
-    "raw",
-    "processed",
-    "derived"
-}
-
-VALID_VERIFICATION_STATUSES = {
-    "unverified",
-    "manufacturer_documented",
-    "independently_verified"
-}
-
-VALID_SOURCE_TYPES = {
-    "manufacturer_manual",
-    "manufacturer_website",
-    "product_specification",
-    "research_paper",
-    "clinical_study",
-    "regulatory_database",
-    "independent_review",
-    "vendor_listing",
-    "other"
-}
-
-VALID_EVIDENCE_DIRECTIONS = {
-    "supports",
-    "contradicts",
-    "neutral"
-}
-
+from ..models import *
+from .db_constants import *
+from .helpers import *
 
 def create_or_get_manufacturer(manufacturer_name):
     if not manufacturer_name:
@@ -109,64 +63,64 @@ def save_devices(device):
     return device_row
 
 
-def save_software(software_list):
-    for software in software_list:
-        manufacturer = create_or_get_manufacturer(software["manufacturer"])
-        software_name = software.get("software_name")
+def save_software(software):
+    manufacturer = create_or_get_manufacturer(software["manufacturer"])
+    software_name = software.get("software_name")
 
-        # skip software entry if no name included
-        if not software_name:
-            continue
+    # skip software entry if no name included
+    if not software_name:
+        return None
 
-        # check for software record by manufacturer id and device name if manufacturer exists
-        if manufacturer:
-            software_row = SoftwareProducts.objects.filter(software_name=software_name, manufacturer_id=manufacturer.id).first()
-        else: # else search for software name
-            software_row = SoftwareProducts.objects.filter(software_name=software_name).first()
+    # check for software record by manufacturer id and device name if manufacturer exists
+    if manufacturer:
+        software_row = SoftwareProducts.objects.filter(software_name=software_name, manufacturer_id=manufacturer.id).first()
+    else: # else search for software name
+        software_row = SoftwareProducts.objects.filter(software_name=software_name).first()
 
-        # technical specs is a JSON field for integrations and pricing details
-        technical_specs = {}
+    # technical specs is a JSON field for integrations and pricing details
+    technical_specs = {}
 
-        if software.get("integrations"):
-            technical_specs["integrations"] = software["integrations"]
+    if software.get("integrations"):
+        technical_specs["integrations"] = software["integrations"]
 
-        if software.get("pricing_model"):
-            technical_specs["pricing_model"] = software["pricing_model"]
+    if software.get("pricing_model"):
+        technical_specs["pricing_model"] = software["pricing_model"]
 
-        if software.get("pricing_details"):
-            technical_specs["pricing_details"] = software["pricing_details"]
+    if software.get("pricing_details"):
+        technical_specs["pricing_details"] = software["pricing_details"]
 
-        # if software record already exists, update certain fields
-        if software_row:
-            if software.get("software_type"):
-                software_row.software_type = software["software_type"]
+    # if software record already exists, update certain fields
+    if software_row:
+        if software.get("software_type"):
+            software_row.software_type = software["software_type"]
 
-            if software.get("description"):
-                software_row.description = software["description"]
+        if software.get("description"):
+            software_row.description = software["description"]
 
-            if software.get("website_url"):
-                software_row.website_url = software["website_url"]
+        if software.get("website_url"):
+            software_row.website_url = software["website_url"]
 
-            if software.get("product_url"):
-                software_row.product_url = software["product_url"]
+        if software.get("product_url"):
+            software_row.product_url = software["product_url"]
 
-            # update technical specs with newly discovered details
-            existing_specs = software_row.technical_specifications or {}
-            existing_specs.update(technical_specs)
-            software_row.technical_specifications = existing_specs
-        else:
-            software_row = SoftwareProducts(
-                id=uuid.uuid4(),
-                manufacturer_id=manufacturer.id if manufacturer else None,
-                software_name=software_name,
-                software_type=software.get("software_type"),
-                description=software.get("description"),
-                website_url=software.get("website_url"),
-                product_url=software.get("product_url"),
-                technical_specifications=technical_specs
-            )
+        # update technical specs with newly discovered details
+        existing_specs = software_row.technical_specifications or {}
+        existing_specs.update(technical_specs)
+        software_row.technical_specifications = existing_specs
+    else:
+        software_row = SoftwareProducts(
+            id=uuid.uuid4(),
+            manufacturer_id=manufacturer.id if manufacturer else None,
+            software_name=software_name,
+            software_type=software.get("software_type"),
+            description=software.get("description"),
+            website_url=software.get("website_url"),
+            product_url=software.get("product_url"),
+            technical_specifications=technical_specs
+        )
 
-        software_row.save()
+    software_row.save()
+    return software_row
 
 
 def save_measurements(measurements):
@@ -242,14 +196,6 @@ def complete_research_run(research_run, status, sources_found, entities_extracte
     return research_run
 
 
-def normalize_measurement_name(name):
-    name = name.lower().strip()
-    name = re.sub(r"\([^)]*\)", "", name)
-    name = re.sub(r"[^a-z0-9\s]", " ", name)
-    name = re.sub(r"\s+", " ", name)
-    return name.strip()
-
-
 def find_measurement(measurement_name):
     normalized_measurement_name = normalize_measurement_name(measurement_name)
 
@@ -289,13 +235,7 @@ def find_measurement(measurement_name):
 def save_device_measurements(device_row, measurements_supported):
     saved_device_measurements = []
 
-    if not device_row:
-        return []
-
-    if not device_row:
-        return []
-
-    if not measurements_supported:
+    if not device_row or not measurements_supported:
         return []
 
     for measurement in measurements_supported:
@@ -358,14 +298,11 @@ def save_device_measurements(device_row, measurements_supported):
     return saved_device_measurements
 
 
-def save_software_measurements(software_name, measurements_supported):
-    if not software_name:
-        return
+def save_software_measurements(software_row, measurements_supported):
+    saved_software_measurements = []
 
-    software_row = SoftwareProducts.objects.filter(software_name=software_name.strip()).first()
-
-    if not software_row:
-        return
+    if not software_row or not measurements_supported:
+        return []
 
     for measurement in measurements_supported:
         measurement_name = measurement.get("measurement_name")
@@ -419,23 +356,12 @@ def save_software_measurements(software_name, measurements_supported):
             )
 
         software_measurement.save()
+        saved_software_measurements.append({
+            "extracted_measurement": measurement,
+            "software_measurement": software_measurement
+        })
 
-
-def parse_date(date_stamp):
-    if not date_stamp:
-        return None
-
-    try:
-        # handle YYYY-MM - incomplete
-        if len(date_stamp) == 7:
-            return date.fromisoformat(date_stamp + "-01")
-
-        # handle YYYY-MM-DD - complete
-        return date.fromisoformat(date_stamp)
-
-    except (ValueError, TypeError):
-        print(f"Invalid publication date: {date_stamp}")
-        return None
+    return saved_software_measurements
 
 
 def save_sources(sources):
@@ -522,19 +448,28 @@ def save_device_evidence(device_row, device_evidence, research_run):
 
         canonical_url = url_normalize(source_url)
 
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
         source_row = ResearchSources.objects.filter(
             canonical_url=canonical_url
         ).first()
 
         if not source_row:
             print(f"Evidence source not found: {source_url}")
-            continue
-
-        claim_title = evidence.get("claim_title")
-        claim_description = evidence.get("claim_description")
-
-        if not claim_title or not claim_description:
-            continue
+            source_row = ResearchSources(
+                id=uuid.uuid4(),
+                title=evidence.get("claim_title"),
+                source_type="other",
+                source_url=source_url,
+                canonical_url=canonical_url,
+                description=evidence.get("claim_description")
+            )
+            source_row.save()
+            save_research_run_sources(research_run, [source_row])
 
         evidence_direction = evidence.get("evidence_direction")
 
@@ -577,19 +512,28 @@ def save_device_measurement_evidence(device_measurement_row, measurement_evidenc
 
         canonical_url = url_normalize(source_url)
 
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
         source_row = ResearchSources.objects.filter(
             canonical_url=canonical_url
         ).first()
 
         if not source_row:
             print(f"Evidence source not found: {source_url}")
-            continue
-
-        claim_title = evidence.get("claim_title")
-        claim_description = evidence.get("claim_description")
-
-        if not claim_title or not claim_description:
-            continue
+            source_row = ResearchSources(
+                id=uuid.uuid4(),
+                title=evidence.get("claim_title"),
+                source_type="other",
+                source_url=source_url,
+                canonical_url=canonical_url,
+                description=evidence.get("claim_description")
+            )
+            source_row.save()
+            save_research_run_sources(research_run, [source_row])
 
         evidence_direction = evidence.get("evidence_direction")
 
@@ -605,6 +549,134 @@ def save_device_measurement_evidence(device_measurement_row, measurement_evidenc
             source=source_row,
             research_run=research_run,
             device_measurement=device_measurement_row,
+            claim_title=claim_title,
+            claim_description=claim_description,
+            evidence_excerpt=evidence.get("evidence_excerpt"),
+            evidence_direction=evidence_direction,
+            verification_status="unreviewed"
+        )
+
+        evidence_row.save()
+        saved_evidence.append(evidence_row)
+
+    return saved_evidence
+
+
+def save_software_evidence(software_row, software_evidence, research_run):
+    saved_evidence = []
+
+    if not software_row or not software_evidence or not research_run:
+        return saved_evidence
+
+    for evidence in software_evidence:
+        source_url = evidence.get("source_url")
+
+        if not source_url:
+            continue
+
+        canonical_url = url_normalize(source_url)
+
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
+        source_row = ResearchSources.objects.filter(
+            canonical_url=canonical_url
+        ).first()
+
+        if not source_row:
+            print(f"Evidence source not found: {source_url}")
+            source_row = ResearchSources(
+                id=uuid.uuid4(),
+                title=evidence.get("claim_title"),
+                source_type="other",
+                source_url=source_url,
+                canonical_url=canonical_url,
+                description=evidence.get("claim_description")
+            )
+            source_row.save()
+            save_research_run_sources(research_run, [source_row])
+
+        evidence_direction = evidence.get("evidence_direction")
+
+        if isinstance(evidence_direction, str):
+            evidence_direction = evidence_direction.strip().lower()
+
+        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
+            print(f"Invalid evidence direction: {evidence_direction}")
+            evidence_direction = "neutral"
+
+        evidence_row = SoftwareEvidence(
+            id=uuid.uuid4(),
+            source=source_row,
+            research_run=research_run,
+            software_product=software_row,
+            claim_title=claim_title,
+            claim_description=claim_description,
+            evidence_excerpt=evidence.get("evidence_excerpt"),
+            evidence_direction=evidence_direction,
+            verification_status="unreviewed"
+        )
+
+        evidence_row.save()
+        saved_evidence.append(evidence_row)
+
+    return saved_evidence
+
+
+def save_software_measurement_evidence(software_row, measurement_evidence, research_run):
+    saved_evidence = []
+
+    if not software_row or not measurement_evidence or not research_run:
+        return saved_evidence
+
+    for evidence in measurement_evidence:
+        source_url = evidence.get("source_url")
+
+        if not source_url:
+            continue
+
+        canonical_url = url_normalize(source_url)
+
+        claim_title = evidence.get("claim_title")
+        claim_description = evidence.get("claim_description")
+
+        if not claim_title or not claim_description:
+            continue
+
+        source_row = ResearchSources.objects.filter(
+            canonical_url=canonical_url
+        ).first()
+
+        if not source_row:
+            print(f"Evidence source not found: {source_url}")
+            source_row = ResearchSources(
+                id=uuid.uuid4(),
+                title=evidence.get("claim_title"),
+                source_type="other",
+                source_url=source_url,
+                canonical_url=canonical_url,
+                description=evidence.get("claim_description")
+            )
+            source_row.save()
+            save_research_run_sources(research_run, [source_row])
+
+        evidence_direction = evidence.get("evidence_direction")
+
+        if isinstance(evidence_direction, str):
+            evidence_direction = evidence_direction.strip().lower()
+
+        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
+            print(f"Invalid evidence direction: {evidence_direction}")
+            evidence_direction = "neutral"
+
+        evidence_row = SoftwareEvidence(
+            id=uuid.uuid4(),
+            software_product=software_row,
+            source=source_row,
+            research_run=research_run,
             claim_title=claim_title,
             claim_description=claim_description,
             evidence_excerpt=evidence.get("evidence_excerpt"),

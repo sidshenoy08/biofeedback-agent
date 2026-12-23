@@ -8,8 +8,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "biofeedback_research.settings")
 django.setup()
 
 from research.services.research_agent import run_research
-from research.services.db_writer import save_devices, save_software, save_measurements, save_device_measurements, \
-    save_software_measurements, save_sources, create_research_run, save_research_run_sources, complete_research_run, save_device_evidence, save_device_measurement_evidence
+from research.services.db_writer import *
 
 DATA_DIR = Path(__file__).resolve().parent
 
@@ -23,6 +22,7 @@ if __name__ == "__main__":
 
     devices = data.get("findings").get("devices")
     software_list = data.get("findings").get("software")
+
     measurements = data.get("findings").get("measurements")
     sources = data.get("findings").get("sources")
 
@@ -52,24 +52,44 @@ if __name__ == "__main__":
             measurement_row = item["device_measurement"]
             measurement_data = item["extracted_measurement"]
 
-            save_device_measurement_evidence(
+            measurement_evidence = save_device_measurement_evidence(
                 measurement_row,
                 measurement_data.get("evidence"),
                 research_run
             )
 
             saved_device_measurements.append(measurement_row)
+            saved_device_evidence.extend(measurement_evidence)
 
-    # saved_devices = save_devices(devices)
-
-    save_software(software_list)
-
-    # for device in devices:
-    #     device_measurements = save_device_measurements(device.get("model_name"), device.get("measurements_supported"))
-    #     saved_device_measurements.extend(device_measurements)
+    saved_software = []
+    saved_software_measurements = []
+    saved_software_evidence = []
 
     for software in software_list:
-        save_software_measurements(software.get("software_name"), software.get("measurements_supported"))
+        software_row = save_software(software)
+
+        if not software_row:
+            continue
+
+        saved_software.append(software_row)
+
+        software_measurements = save_software_measurements(software_row, software.get("measurements_supported"))
+        software_evidence = save_software_evidence(software_row, software.get("evidence"), research_run)
+
+        saved_software_evidence.extend(software_evidence)
+
+        for item in software_measurements:
+            measurement_row = item["software_measurement"]
+            measurement_data = item["extracted_measurement"]
+
+            measurement_evidence = save_software_measurement_evidence(
+                software_row,
+                measurement_data.get("evidence"),
+                research_run
+            )
+
+            saved_software_measurements.append(measurement_row)
+            saved_software_evidence.extend(measurement_evidence)
 
     completed_research_run = complete_research_run(research_run=research_run, status="completed",
                                                    sources_found=len(saved_sources),

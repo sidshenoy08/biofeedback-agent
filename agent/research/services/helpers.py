@@ -1,6 +1,8 @@
 import re
 from datetime import date
 
+from ..models import *
+
 
 def normalize_measurement_name(name):
     name = name.lower().strip()
@@ -25,3 +27,8 @@ def parse_date(date_stamp):
     except (ValueError, TypeError):
         print(f"Invalid date: {date_stamp}")
         return None
+
+
+def get_no_sources(research_run):
+    no_sources = ResearchRunSources.objects.filter(research_run=research_run).count()
+    return no_sources

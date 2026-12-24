@@ -197,6 +197,10 @@ class ResearchSources(models.Model):
     description = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
+    journal = models.CharField(max_length=255, blank=True, null=True)
+    evidence_type = models.CharField(max_length=100, blank=True, null=True)
+    evidence_strength = models.CharField(max_length=100, blank=True, null=True)
+    claims_supported = models.JSONField(default=list)
 
     class Meta:
         managed = False

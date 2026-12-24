@@ -434,13 +434,13 @@ def save_sources(sources):
     return saved_sources
 
 
-def save_device_evidence(device_row, device_evidence, research_run):
+def save_device_evidence(evidence_list, research_run, device_row=None, device_measurement_row=None):
     saved_evidence = []
 
-    if not device_row or not device_evidence or not research_run:
+    if (not device_row and not device_measurement_row) or not evidence_list or not research_run:
         return saved_evidence
 
-    for evidence in device_evidence:
+    for evidence in evidence_list:
         source_url = evidence.get("source_url")
 
         if not source_url:
@@ -469,7 +469,8 @@ def save_device_evidence(device_row, device_evidence, research_run):
                 description=evidence.get("claim_description")
             )
             source_row.save()
-            save_research_run_sources(research_run, [source_row])
+
+        save_research_run_sources(research_run, [source_row])
 
         evidence_direction = evidence.get("evidence_direction")
 
@@ -480,17 +481,31 @@ def save_device_evidence(device_row, device_evidence, research_run):
             print(f"Invalid evidence direction: {evidence_direction}")
             evidence_direction = "neutral"
 
-        evidence_row = DeviceEvidence(
-            id=uuid.uuid4(),
-            source=source_row,
-            research_run=research_run,
-            device_model=device_row,
-            claim_title=claim_title,
-            claim_description=claim_description,
-            evidence_excerpt=evidence.get("evidence_excerpt"),
-            evidence_direction=evidence_direction,
-            verification_status="unreviewed"
-        )
+        evidence_row: DeviceEvidence = DeviceEvidence()
+        if device_row:
+            evidence_row = DeviceEvidence(
+                id=uuid.uuid4(),
+                source=source_row,
+                research_run=research_run,
+                device_model=device_row,
+                claim_title=claim_title,
+                claim_description=claim_description,
+                evidence_excerpt=evidence.get("evidence_excerpt"),
+                evidence_direction=evidence_direction,
+                verification_status="unreviewed"
+            )
+        elif device_measurement_row:
+            evidence_row = DeviceEvidence(
+                id=uuid.uuid4(),
+                source=source_row,
+                research_run=research_run,
+                device_measurement=device_measurement_row,
+                claim_title=claim_title,
+                claim_description=claim_description,
+                evidence_excerpt=evidence.get("evidence_excerpt"),
+                evidence_direction=evidence_direction,
+                verification_status="unreviewed"
+            )
 
         evidence_row.save()
         saved_evidence.append(evidence_row)
@@ -498,13 +513,13 @@ def save_device_evidence(device_row, device_evidence, research_run):
     return saved_evidence
 
 
-def save_device_measurement_evidence(device_measurement_row, measurement_evidence, research_run):
+def save_software_evidence(software_row, evidence_list, research_run):
     saved_evidence = []
 
-    if not device_measurement_row or not measurement_evidence or not research_run:
+    if not software_row or not evidence_list or not research_run:
         return saved_evidence
 
-    for evidence in measurement_evidence:
+    for evidence in evidence_list:
         source_url = evidence.get("source_url")
 
         if not source_url:
@@ -533,71 +548,8 @@ def save_device_measurement_evidence(device_measurement_row, measurement_evidenc
                 description=evidence.get("claim_description")
             )
             source_row.save()
-            save_research_run_sources(research_run, [source_row])
 
-        evidence_direction = evidence.get("evidence_direction")
-
-        if isinstance(evidence_direction, str):
-            evidence_direction = evidence_direction.strip().lower()
-
-        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
-            print(f"Invalid evidence direction: {evidence_direction}")
-            evidence_direction = "neutral"
-
-        evidence_row = DeviceEvidence(
-            id=uuid.uuid4(),
-            source=source_row,
-            research_run=research_run,
-            device_measurement=device_measurement_row,
-            claim_title=claim_title,
-            claim_description=claim_description,
-            evidence_excerpt=evidence.get("evidence_excerpt"),
-            evidence_direction=evidence_direction,
-            verification_status="unreviewed"
-        )
-
-        evidence_row.save()
-        saved_evidence.append(evidence_row)
-
-    return saved_evidence
-
-
-def save_software_evidence(software_row, software_evidence, research_run):
-    saved_evidence = []
-
-    if not software_row or not software_evidence or not research_run:
-        return saved_evidence
-
-    for evidence in software_evidence:
-        source_url = evidence.get("source_url")
-
-        if not source_url:
-            continue
-
-        canonical_url = url_normalize(source_url)
-
-        claim_title = evidence.get("claim_title")
-        claim_description = evidence.get("claim_description")
-
-        if not claim_title or not claim_description:
-            continue
-
-        source_row = ResearchSources.objects.filter(
-            canonical_url=canonical_url
-        ).first()
-
-        if not source_row:
-            print(f"Evidence source not found: {source_url}")
-            source_row = ResearchSources(
-                id=uuid.uuid4(),
-                title=evidence.get("claim_title"),
-                source_type="other",
-                source_url=source_url,
-                canonical_url=canonical_url,
-                description=evidence.get("claim_description")
-            )
-            source_row.save()
-            save_research_run_sources(research_run, [source_row])
+        save_research_run_sources(research_run, [source_row])
 
         evidence_direction = evidence.get("evidence_direction")
 
@@ -626,65 +578,97 @@ def save_software_evidence(software_row, software_evidence, research_run):
     return saved_evidence
 
 
-def save_software_measurement_evidence(software_row, measurement_evidence, research_run):
+def save_scientific_evidence(scientific_evidence, research_run):
     saved_evidence = []
 
-    if not software_row or not measurement_evidence or not research_run:
+    if not scientific_evidence or not research_run:
         return saved_evidence
 
-    for evidence in measurement_evidence:
+    for evidence in scientific_evidence:
+        print(evidence)
+        title = evidence.get("title")
+        doi = evidence.get("doi")
         source_url = evidence.get("source_url")
 
+        if not title:
+            continue
+
+        # use DOI as a fallback URL when no source URL is provided
+        if not source_url and doi:
+            source_url = f"https://doi.org/{doi}"
+
         if not source_url:
+            print(f"Skipping publication without URL or DOI: {title}")
             continue
 
         canonical_url = url_normalize(source_url)
 
-        claim_title = evidence.get("claim_title")
-        claim_description = evidence.get("claim_description")
+        # find an existing source by DOI first, then canonical URL
+        source_row = None
 
-        if not claim_title or not claim_description:
-            continue
-
-        source_row = ResearchSources.objects.filter(
-            canonical_url=canonical_url
-        ).first()
+        if doi:
+            source_row = ResearchSources.objects.filter(doi=doi).first()
 
         if not source_row:
-            print(f"Evidence source not found: {source_url}")
+            source_row = ResearchSources.objects.filter(
+                canonical_url=canonical_url
+            ).first()
+
+        # create a source if it doesn't exist
+        if not source_row:
             source_row = ResearchSources(
                 id=uuid.uuid4(),
-                title=evidence.get("claim_title"),
-                source_type="other",
+                title=title,
+                source_type=evidence.get("source_type") or "other",
                 source_url=source_url,
-                canonical_url=canonical_url,
-                description=evidence.get("claim_description")
+                canonical_url=canonical_url
             )
-            source_row.save()
-            save_research_run_sources(research_run, [source_row])
 
-        evidence_direction = evidence.get("evidence_direction")
+        # update publication metadata
+        source_row.title = title
 
-        if isinstance(evidence_direction, str):
-            evidence_direction = evidence_direction.strip().lower()
+        authors = evidence.get("authors")
+        if authors:
+            if isinstance(authors, list):
+                source_row.author = ", ".join(authors)
+            else:
+                source_row.author = authors
 
-        if evidence_direction not in VALID_EVIDENCE_DIRECTIONS:
-            print(f"Invalid evidence direction: {evidence_direction}")
-            evidence_direction = "neutral"
+        if doi:
+            source_row.doi = doi
 
-        evidence_row = SoftwareEvidence(
-            id=uuid.uuid4(),
-            software_product=software_row,
-            source=source_row,
-            research_run=research_run,
-            claim_title=claim_title,
-            claim_description=claim_description,
-            evidence_excerpt=evidence.get("evidence_excerpt"),
-            evidence_direction=evidence_direction,
-            verification_status="unreviewed"
-        )
+        publication_date = evidence.get("publication_date")
+        if publication_date:
+            source_row.publication_date = parse_date(publication_date)
 
-        evidence_row.save()
-        saved_evidence.append(evidence_row)
+        if evidence.get("journal"):
+            source_row.journal = evidence["journal"]
+
+        if evidence.get("evidence_type"):
+            source_row.evidence_type = evidence["evidence_type"]
+
+        if evidence.get("evidence_strength"):
+            source_row.evidence_strength = evidence["evidence_strength"]
+
+        # merge claims to preserve findings from previous research runs
+        claims = evidence.get("claims_supported") or []
+        existing_claims = source_row.claims_supported or []
+
+        if not isinstance(existing_claims, list):
+            existing_claims = []
+
+        if isinstance(claims, list):
+            for claim in claims:
+                if claim not in existing_claims:
+                    existing_claims.append(claim)
+
+        source_row.claims_supported = existing_claims
+
+        source_row.save()
+
+        # associate the source with the current research run
+        save_research_run_sources(research_run, [source_row])
+
+        saved_evidence.append(source_row)
 
     return saved_evidence

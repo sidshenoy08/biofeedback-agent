@@ -3,6 +3,7 @@ import os
 import django
 
 from pathlib import Path
+from django.db import transaction
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "biofeedback_research.settings")
 django.setup()
@@ -21,94 +22,106 @@ if __name__ == "__main__":
 
     topic = "Research wearable devices that measure heart rate variability (HRV) and provide biofeedback capabilities"
 
-    devices = data.get("findings").get("devices")
-    software_list = data.get("findings").get("software")
+    findings = data.get("findings") or {}
 
-    measurements = data.get("findings").get("measurements")
-    save_measurements(measurements)
+    devices = findings.get("devices") or []
+    software_list = findings.get("software") or []
+    measurements = findings.get("measurements") or []
 
     research_run = create_research_run(topic)
 
-    sources = data.get("findings").get("sources")
-    saved_sources = save_sources(sources)
-    save_research_run_sources(research_run, saved_sources)
+    try:
+        with transaction.atomic():
+            save_measurements(measurements)
 
-    scientific_evidence = data.get("findings").get("scientific_evidence")
-    saved_scientific_evidence = save_scientific_evidence(
-        scientific_evidence,
-        research_run
-    )
+            sources = findings.get("sources") or []
+            saved_sources = save_sources(sources)
+            save_research_run_sources(research_run, saved_sources)
 
-    saved_devices = []
-    saved_device_measurements = []
-    saved_device_evidence = []
-    for device in devices:
-        device_row = save_devices(device)
-
-        if not device_row:
-            continue
-
-        saved_devices.append(device_row)
-
-        device_measurements = save_device_measurements(device_row, device.get("measurements_supported"))
-        device_evidence = save_device_evidence(
-            evidence_list=device.get("evidence"),
-            research_run=research_run,
-            device_row=device_row,
-            device_measurement_row=None
-        )
-
-        saved_device_evidence.extend(device_evidence)
-
-        for item in device_measurements:
-            measurement_row = item["device_measurement"]
-            measurement_data = item["extracted_measurement"]
-
-            measurement_evidence = save_device_evidence(
-                evidence_list=measurement_data.get("evidence"),
-                research_run=research_run,
-                device_row=None,
-                device_measurement_row=measurement_row
+            scientific_evidence = findings.get("scientific_evidence") or []
+            saved_scientific_evidence = save_scientific_evidence(
+                scientific_evidence,
+                research_run
             )
 
-            saved_device_measurements.append(measurement_row)
-            saved_device_evidence.extend(measurement_evidence)
+            saved_devices = []
+            saved_device_measurements = []
+            saved_device_evidence = []
+            for device in devices:
+                device_row = save_devices(device)
 
-    saved_software = []
-    saved_software_measurements = []
-    saved_software_evidence = []
+                if not device_row:
+                    continue
 
-    for software in software_list:
-        software_row = save_software(software)
+                saved_devices.append(device_row)
 
-        if not software_row:
-            continue
+                device_measurements = save_device_measurements(device_row, device.get("measurements_supported"))
+                device_evidence = save_device_evidence(
+                    evidence_list=device.get("evidence"),
+                    research_run=research_run,
+                    device_row=device_row,
+                    device_measurement_row=None
+                )
 
-        saved_software.append(software_row)
+                saved_device_evidence.extend(device_evidence)
 
-        software_measurements = save_software_measurements(software_row, software.get("measurements_supported"))
-        software_evidence = save_software_evidence(
-            software_row=software_row,
-            evidence_list=software.get("evidence"),
-            research_run=research_run
-        )
+                for item in device_measurements:
+                    measurement_row = item["device_measurement"]
+                    measurement_data = item["extracted_measurement"]
 
-        saved_software_evidence.extend(software_evidence)
+                    measurement_evidence = save_device_evidence(
+                        evidence_list=measurement_data.get("evidence"),
+                        research_run=research_run,
+                        device_row=None,
+                        device_measurement_row=measurement_row
+                    )
 
-        for item in software_measurements:
-            measurement_row = item["software_measurement"]
-            measurement_data = item["extracted_measurement"]
+                    saved_device_measurements.append(measurement_row)
+                    saved_device_evidence.extend(measurement_evidence)
 
-            measurement_evidence = save_software_evidence(
-                software_row=software_row,
-                evidence_list=measurement_data.get("evidence"),
-                research_run=research_run
-            )
+            # raise RuntimeError("Testing transaction rollback")
 
-            saved_software_measurements.append(measurement_row)
-            saved_software_evidence.extend(measurement_evidence)
+            saved_software = []
+            saved_software_measurements = []
+            saved_software_evidence = []
 
-    completed_research_run = complete_research_run(research_run=research_run, status="completed",
+            for software in software_list:
+                software_row = save_software(software)
+
+                if not software_row:
+                    continue
+
+                saved_software.append(software_row)
+
+                software_measurements = save_software_measurements(software_row, software.get("measurements_supported"))
+                software_evidence = save_software_evidence(
+                    software_row=software_row,
+                    evidence_list=software.get("evidence"),
+                    research_run=research_run
+                )
+
+                saved_software_evidence.extend(software_evidence)
+
+                for item in software_measurements:
+                    measurement_row = item["software_measurement"]
+                    measurement_data = item["extracted_measurement"]
+
+                    measurement_evidence = save_software_evidence(
+                        software_row=software_row,
+                        evidence_list=measurement_data.get("evidence"),
+                        research_run=research_run
+                    )
+
+                    saved_software_measurements.append(measurement_row)
+                    saved_software_evidence.extend(measurement_evidence)
+
+            completed_research_run = complete_research_run(research_run=research_run, status="completed",
                                                    sources_found=get_no_sources(research_run),
                                                    entities_extracted=len(devices) + len(software_list),
                                                    error_message=None)
+    except Exception as e:
+        completed_research_run = complete_research_run(research_run=research_run, status="failed",
+                                                       sources_found=0,
+                                                       entities_extracted=0,
+                                                       error_message=str(e))
+        raise

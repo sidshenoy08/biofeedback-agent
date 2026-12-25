@@ -585,7 +585,6 @@ def save_scientific_evidence(scientific_evidence, research_run):
         return saved_evidence
 
     for evidence in scientific_evidence:
-        print(evidence)
         title = evidence.get("title")
         doi = evidence.get("doi")
         source_url = evidence.get("source_url")

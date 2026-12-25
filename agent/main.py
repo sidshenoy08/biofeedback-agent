@@ -32,7 +32,7 @@ if __name__ == "__main__":
 
     try:
         with transaction.atomic():
-            save_measurements(measurements)
+            saved_measurements = save_measurements(measurements)
 
             sources = findings.get("sources") or []
             saved_sources = save_sources(sources)

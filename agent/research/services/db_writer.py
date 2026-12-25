@@ -10,19 +10,25 @@ from .db_constants import *
 from .helpers import *
 
 def create_or_get_manufacturer(manufacturer_name):
-    if not manufacturer_name:
+    if not isinstance(manufacturer_name, str) or not manufacturer_name.strip():
         return None
 
-    manufacturer_name = manufacturer_name.strip()
-    manufacturer_row = Manufacturers.objects.filter(name=manufacturer_name).first()
+    manufacturer_name = " ".join(manufacturer_name.split())
+
+    manufacturer_row = Manufacturers.objects.filter(
+        name__iexact=manufacturer_name
+    ).first()
 
     if manufacturer_row:
         return manufacturer_row
-    else:
-        manufacturer_id = uuid.uuid4()
-        manufacturer_row = Manufacturers(id=manufacturer_id, name=manufacturer_name)
-        manufacturer_row.save()
-        return manufacturer_row
+
+    manufacturer_row = Manufacturers(
+        id=uuid.uuid4(),
+        name=manufacturer_name
+    )
+    manufacturer_row.save()
+
+    return manufacturer_row
 
 
 def save_devices(device):
@@ -30,14 +36,85 @@ def save_devices(device):
     device_name = device.get("model_name")
 
     # skip device if no name included
-    if not device_name:
+    if not isinstance(device_name, str) or not device_name:
         return None
+
+    device_name = " ".join(device_name.split())
+
+    model_number = device.get("model_number")
+    if isinstance(model_number, str):
+        model_number = " ".join(model_number.split())
+    else:
+        model_number = None
+
+    normalized_device_name = device_name.strip().lower()
+    if model_number:
+        normalized_model_number = model_number.strip().lower()
+    else:
+        normalized_model_number = None
 
     # check for device record by manufacturer id and device name if manufacturer exists
     if manufacturer:
-        device_row = DeviceModels.objects.filter(model_name=device_name.strip(), manufacturer_id=manufacturer.id).first()
-    else: # else search for device name
-        device_row = DeviceModels.objects.filter(model_name=device_name.strip()).first()
+        manufacturer_devices = list(
+            DeviceModels.objects.filter(manufacturer_id=manufacturer.id)
+        )
+
+        device_row = find_unique_device_match(
+            manufacturer_devices,
+            "model_number",
+            normalized_model_number
+        )
+
+        # Priority 2: manufacturer + model name
+        if not device_row:
+            device_row = find_unique_device_match(
+                manufacturer_devices,
+                "model_name",
+                normalized_device_name
+            )
+
+        # If no match, look for an existing unbranded device
+        if not device_row:
+            unbranded_devices = list(
+                DeviceModels.objects.filter(manufacturer__isnull=True)
+            )
+
+            # Priority 3: unbranded device + model number
+            device_row = find_unique_device_match(
+                unbranded_devices,
+                "model_number",
+                normalized_model_number
+            )
+
+            # Priority 4: unbranded device + model name
+            if not device_row:
+                device_row = find_unique_device_match(
+                    unbranded_devices,
+                    "model_name",
+                    normalized_device_name
+                )
+
+            # Attach manufacturer to the matched unbranded device
+            if device_row:
+                device_row.manufacturer_id = manufacturer.id
+    else:
+        # search unbranded devices only if no manufacturer
+        unbranded_devices = list(
+            DeviceModels.objects.filter(manufacturer__isnull=True)
+        )
+
+        device_row = find_unique_device_match(
+            unbranded_devices,
+            "model_number",
+            normalized_model_number
+        )
+
+        if not device_row:
+            device_row = find_unique_device_match(
+                unbranded_devices,
+                "model_name",
+                normalized_device_name
+            )
 
     # if device record already exists, update certain fields
     if device_row:
@@ -54,7 +131,7 @@ def save_devices(device):
             id=uuid.uuid4(),
             manufacturer_id=manufacturer.id if manufacturer else None,
             model_name=device_name,
-            model_number=device.get("model_number"),
+            model_number=model_number,
             description=device.get("description"),
             regulatory_status=device.get("regulatory_status")
         )
@@ -68,14 +145,82 @@ def save_software(software):
     software_name = software.get("software_name")
 
     # skip software entry if no name included
-    if not software_name:
+    if not isinstance(software_name, str) or not software_name.strip():
         return None
+
+    software_name = " ".join(software_name.split())
+
+    product_url = software.get("product_url")
+    normalized_url = url_normalize(product_url) if product_url else None
+
+    normalized_name = software_name.strip().lower()
 
     # check for software record by manufacturer id and device name if manufacturer exists
     if manufacturer:
-        software_row = SoftwareProducts.objects.filter(software_name=software_name, manufacturer_id=manufacturer.id).first()
-    else: # else search for software name
-        software_row = SoftwareProducts.objects.filter(software_name=software_name).first()
+        manufacturer_software = list(
+            SoftwareProducts.objects.filter(manufacturer_id=manufacturer.id)
+        )
+
+        # Priority 1: Manufacturer + product URL
+        software_row = find_unique_software_match(
+            manufacturer_software,
+            "product_url",
+            normalized_url,
+            url_field=True
+        )
+
+        # Priority 2: Manufacturer + software name
+        if not software_row:
+            software_row = find_unique_software_match(
+                manufacturer_software,
+                "software_name",
+                normalized_name
+            )
+
+        # search existing unbranded software
+        if not software_row:
+            unbranded_software = list(
+                SoftwareProducts.objects.filter(manufacturer__isnull=True)
+            )
+
+            # Priority 3: Unbranded software + product URL
+            software_row = find_unique_software_match(
+                unbranded_software,
+                "product_url",
+                normalized_url,
+                url_field=True
+            )
+
+            # Priority 4: Unbranded software + software name
+            if not software_row:
+                software_row = find_unique_software_match(
+                    unbranded_software,
+                    "software_name",
+                    normalized_name
+                )
+
+            # attach manufacturer to matched unbranded software
+            if software_row:
+                software_row.manufacturer_id = manufacturer.id
+    else:
+        # search for unbranded software if no manufacturer
+        unbranded_software = list(
+            SoftwareProducts.objects.filter(manufacturer__isnull=True)
+        )
+
+        software_row = find_unique_software_match(
+            unbranded_software,
+            "product_url",
+            normalized_url,
+            url_field=True
+        )
+
+        if not software_row:
+            software_row = find_unique_software_match(
+                unbranded_software,
+                "software_name",
+                normalized_name
+            )
 
     # technical specs is a JSON field for integrations and pricing details
     technical_specs = {}
@@ -115,7 +260,7 @@ def save_software(software):
             software_type=software.get("software_type"),
             description=software.get("description"),
             website_url=software.get("website_url"),
-            product_url=software.get("product_url"),
+            product_url=product_url,
             technical_specifications=technical_specs
         )
 
@@ -124,6 +269,8 @@ def save_software(software):
 
 
 def save_measurements(measurements):
+    saved_measurements = []
+
     for measurement in measurements:
         measurement_name = measurement.get("measurement_name")
         measurement_data_type = measurement.get("data_type")
@@ -134,7 +281,7 @@ def save_measurements(measurements):
         if not measurement_name or measurement_data_type not in VALID_MEASUREMENT_DATA_TYPES:
             continue
 
-        measurement_name = measurement_name.strip()
+        measurement_name = " ".join(measurement_name.split())
         measurement_slug = slugify(measurement_name)
 
         if not measurement_slug:
@@ -160,6 +307,9 @@ def save_measurements(measurements):
             )
 
         measurement_row.save()
+        saved_measurements.append(measurement_row)
+
+    return saved_measurements
 
 
 def create_research_run(topic, search_queries=None):
@@ -199,6 +349,9 @@ def complete_research_run(research_run, status, sources_found, entities_extracte
 def find_measurement(measurement_name):
     normalized_measurement_name = normalize_measurement_name(measurement_name)
 
+    if not normalized_measurement_name:
+        return None
+
     measurements = Measurements.objects.all()
 
     # first: exact normalized match
@@ -234,6 +387,10 @@ def find_measurement(measurement_name):
 
 def save_entity_measurements(measurements_supported, device_row=None, software_row=None):
     saved_measurements = []
+
+    # if both device and software are passed, this function is meant to run separately
+    if bool(device_row) == bool(software_row):
+        return []
 
     if (not device_row and not software_row) or not measurements_supported:
         return []
@@ -276,7 +433,9 @@ def save_entity_measurements(measurements_supported, device_row=None, software_r
             if measurement_row:
                 measurement_row.capability_level = capability_level
                 measurement_row.output_type = output_type
-                measurement_row.verification_status = verification_status
+
+                if VALID_VERIFICATION_STATUSES[verification_status] > VALID_VERIFICATION_STATUSES[measurement_row.verification_status]:
+                    measurement_row.verification_status = verification_status
                 if measurement.get("notes"):
                     measurement_row.notes = measurement["notes"]
             else:
@@ -294,7 +453,9 @@ def save_entity_measurements(measurements_supported, device_row=None, software_r
             if measurement_row:
                 measurement_row.capability_level = capability_level
                 measurement_row.output_type = output_type
-                measurement_row.verification_status = verification_status
+
+                if VALID_VERIFICATION_STATUSES[verification_status] > VALID_VERIFICATION_STATUSES[measurement_row.verification_status]:
+                    measurement_row.verification_status = verification_status
                 if measurement.get("notes"):
                         measurement_row.notes = measurement["notes"]
             else:
@@ -331,7 +492,7 @@ def save_sources(sources):
         canonical_url = url_normalize(source_url)
         source_doi = source.get("doi")
         if isinstance(source_doi, str):
-            source_doi = source_doi.strip()
+            source_doi = normalize_doi(source_doi)
 
         # check if source record already exists by looking up doi (if available) or canonical url as backup
         if source_doi:
@@ -360,7 +521,7 @@ def save_sources(sources):
                 source_row.author = source["author"]
 
             if source.get("doi"):
-                source_row.doi = source["doi"]
+                source_row.doi = source_doi
 
             if publication_date:
                 source_row.publication_date = publication_date
@@ -376,7 +537,7 @@ def save_sources(sources):
                 author=source.get("author"),
                 source_url=source_url,
                 canonical_url=canonical_url,
-                doi=source.get("doi"),
+                doi=source_doi,
                 publication_date=publication_date if publication_date else None,
                 description=source.get("description")
             )
@@ -610,6 +771,7 @@ def save_scientific_evidence(scientific_evidence, research_run):
         source_row = None
 
         if doi:
+            doi = normalize_doi(doi)
             source_row = ResearchSources.objects.filter(doi=doi).first()
 
         if not source_row:
@@ -624,7 +786,8 @@ def save_scientific_evidence(scientific_evidence, research_run):
                 title=title,
                 source_type=evidence.get("source_type") or "other",
                 source_url=source_url,
-                canonical_url=canonical_url
+                canonical_url=canonical_url,
+                doi=doi or None
             )
 
         # update publication metadata
@@ -657,12 +820,17 @@ def save_scientific_evidence(scientific_evidence, research_run):
         claims = evidence.get("claims_supported") or []
         existing_claims = source_row.claims_supported or []
 
-        if not isinstance(existing_claims, list):
-            existing_claims = []
+        normalized_existing_claims = [
+            normalize_claim_text(claim) for claim in existing_claims
+        ]
 
         if isinstance(claims, list):
             for claim in claims:
-                if claim not in existing_claims:
+                if not isinstance(claim, str):
+                    continue
+
+                normalized_claim = normalize_claim_text(claim)
+                if normalized_claim and normalized_claim not in normalized_existing_claims:
                     existing_claims.append(claim)
 
         source_row.claims_supported = existing_claims

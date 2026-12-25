@@ -19,9 +19,9 @@ VALID_OUTPUT_TYPES = {
 }
 
 VALID_VERIFICATION_STATUSES = {
-    "unverified",
-    "manufacturer_documented",
-    "independently_verified"
+    "unverified": 0,
+    "manufacturer_documented": 1,
+    "independently_verified": 2
 }
 
 VALID_SOURCE_TYPES = {

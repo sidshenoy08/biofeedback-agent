@@ -232,10 +232,10 @@ def find_measurement(measurement_name):
     return None
 
 
-def save_device_measurements(device_row, measurements_supported):
-    saved_device_measurements = []
+def save_entity_measurements(measurements_supported, device_row=None, software_row=None):
+    saved_measurements = []
 
-    if not device_row or not measurements_supported:
+    if (not device_row and not software_row) or not measurements_supported:
         return []
 
     for measurement in measurements_supported:
@@ -270,98 +270,51 @@ def save_device_measurements(device_row, measurements_supported):
         if not extracted_measurement_row:
             continue
 
-        device_measurement = DeviceMeasurements.objects.filter(device_model=device_row,measurement=extracted_measurement_row).first()
+        measurement_row = None
+        if device_row:
+            measurement_row = DeviceMeasurements.objects.filter(device_model=device_row,measurement=extracted_measurement_row).first()
+            if measurement_row:
+                measurement_row.capability_level = capability_level
+                measurement_row.output_type = output_type
+                measurement_row.verification_status = verification_status
+                if measurement.get("notes"):
+                    measurement_row.notes = measurement["notes"]
+            else:
+                measurement_row = DeviceMeasurements(
+                    id=uuid.uuid4(),
+                    device_model=device_row,
+                    measurement=extracted_measurement_row,
+                    capability_level=capability_level,
+                    output_type=output_type,
+                    verification_status=verification_status,
+                    notes=measurement.get("notes")
+                )
+        elif software_row:
+            measurement_row = SoftwareMeasurements.objects.filter(software_product=software_row,                                                    measurement=extracted_measurement_row).first()
+            if measurement_row:
+                measurement_row.capability_level = capability_level
+                measurement_row.output_type = output_type
+                measurement_row.verification_status = verification_status
+                if measurement.get("notes"):
+                        measurement_row.notes = measurement["notes"]
+            else:
+                measurement_row = SoftwareMeasurements(
+                    id=uuid.uuid4(),
+                    software_product=software_row,
+                    measurement=extracted_measurement_row,
+                    capability_level=capability_level,
+                    output_type=output_type,
+                    verification_status=verification_status,
+                    notes=measurement.get("notes")
+                )
 
-        if device_measurement:
-            device_measurement.capability_level = capability_level
-            device_measurement.output_type = output_type
-            device_measurement.verification_status = verification_status
-            if measurement.get("notes"):
-                device_measurement.notes = measurement["notes"]
-        else:
-            device_measurement = DeviceMeasurements(
-                id=uuid.uuid4(),
-                device_model=device_row,
-                measurement=extracted_measurement_row,
-                capability_level=capability_level,
-                output_type=output_type,
-                verification_status=verification_status,
-                notes=measurement.get("notes")
-            )
-
-        device_measurement.save()
-        saved_device_measurements.append({
+        measurement_row.save()
+        saved_measurements.append({
             "extracted_measurement": measurement,
-            "device_measurement": device_measurement
+            "saved_measurement": measurement_row
         })
 
-    return saved_device_measurements
-
-
-def save_software_measurements(software_row, measurements_supported):
-    saved_software_measurements = []
-
-    if not software_row or not measurements_supported:
-        return []
-
-    for measurement in measurements_supported:
-        measurement_name = measurement.get("measurement_name")
-
-        if not measurement_name:
-            continue
-
-        capability_level = measurement.get("capability_level")
-        output_type = measurement.get("output_type")
-        verification_status = measurement.get("verification_status")
-
-        if isinstance(capability_level, str):
-            capability_level = capability_level.strip().lower()
-        if capability_level not in VALID_CAPABILITY_LEVELS:
-            print(f"Invalid capability level: {capability_level}")
-            continue
-
-        if isinstance(output_type, str):
-            output_type = output_type.strip().lower()
-        if output_type not in VALID_OUTPUT_TYPES:
-            print(f"Invalid output type: {output_type}")
-            continue
-
-        if isinstance(verification_status, str):
-            verification_status = verification_status.strip().lower()
-        if not verification_status or verification_status not in VALID_VERIFICATION_STATUSES:
-            print(f"Invalid verification status: {verification_status}")
-            verification_status = "unverified"
-
-        extracted_measurement_row = find_measurement(measurement_name)
-        if not extracted_measurement_row:
-            continue
-
-        software_measurement = SoftwareMeasurements.objects.filter(software_product=software_row,measurement=extracted_measurement_row).first()
-
-        if software_measurement:
-            software_measurement.capability_level = capability_level
-            software_measurement.output_type = output_type
-            software_measurement.verification_status = verification_status
-            if measurement.get("notes"):
-                software_measurement.notes = measurement["notes"]
-        else:
-            software_measurement = SoftwareMeasurements(
-                id=uuid.uuid4(),
-                software_product=software_row,
-                measurement=extracted_measurement_row,
-                capability_level=capability_level,
-                output_type=output_type,
-                verification_status=verification_status,
-                notes=measurement.get("notes")
-            )
-
-        software_measurement.save()
-        saved_software_measurements.append({
-            "extracted_measurement": measurement,
-            "software_measurement": software_measurement
-        })
-
-    return saved_software_measurements
+    return saved_measurements
 
 
 def save_sources(sources):
@@ -481,34 +434,60 @@ def save_device_evidence(evidence_list, research_run, device_row=None, device_me
             print(f"Invalid evidence direction: {evidence_direction}")
             evidence_direction = "neutral"
 
-        evidence_row: DeviceEvidence = DeviceEvidence()
-        if device_row:
-            evidence_row = DeviceEvidence(
-                id=uuid.uuid4(),
-                source=source_row,
-                research_run=research_run,
-                device_model=device_row,
-                claim_title=claim_title,
-                claim_description=claim_description,
-                evidence_excerpt=evidence.get("evidence_excerpt"),
-                evidence_direction=evidence_direction,
-                verification_status="unreviewed"
-            )
-        elif device_measurement_row:
-            evidence_row = DeviceEvidence(
-                id=uuid.uuid4(),
-                source=source_row,
-                research_run=research_run,
-                device_measurement=device_measurement_row,
-                claim_title=claim_title,
-                claim_description=claim_description,
-                evidence_excerpt=evidence.get("evidence_excerpt"),
-                evidence_direction=evidence_direction,
-                verification_status="unreviewed"
-            )
+        existing_evidence_rows = DeviceEvidence.objects.filter(
+            source=source_row,
+            device_model=device_row or None,
+            device_measurement=device_measurement_row or None
+        )
 
-        evidence_row.save()
-        saved_evidence.append(evidence_row)
+        existing_evidence: DeviceEvidence | None = None
+        for row in existing_evidence_rows:
+            if (
+                    normalize_claim_text(row.claim_title) == normalize_claim_text(claim_title)
+                    and normalize_claim_text(row.claim_description) == normalize_claim_text(claim_description)
+            ):
+                existing_evidence = row
+                break
+
+        if existing_evidence:
+            existing_evidence.claim_title = claim_title
+            existing_evidence.claim_description = claim_description
+            existing_evidence.evidence_direction = evidence_direction
+            if evidence.get("evidence_excerpt"):
+                existing_evidence.evidence_excerpt = evidence.get("evidence_excerpt")
+
+            existing_evidence.save()
+            saved_evidence.append(existing_evidence)
+
+        else:
+            evidence_row: DeviceEvidence = DeviceEvidence()
+            if device_row:
+                evidence_row = DeviceEvidence(
+                    id=uuid.uuid4(),
+                    source=source_row,
+                    research_run=research_run,
+                    device_model=device_row,
+                    claim_title=claim_title,
+                    claim_description=claim_description,
+                    evidence_excerpt=evidence.get("evidence_excerpt"),
+                    evidence_direction=evidence_direction,
+                    verification_status="unreviewed"
+                )
+            elif device_measurement_row:
+                evidence_row = DeviceEvidence(
+                    id=uuid.uuid4(),
+                    source=source_row,
+                    research_run=research_run,
+                    device_measurement=device_measurement_row,
+                    claim_title=claim_title,
+                    claim_description=claim_description,
+                    evidence_excerpt=evidence.get("evidence_excerpt"),
+                    evidence_direction=evidence_direction,
+                    verification_status="unreviewed"
+                )
+
+            evidence_row.save()
+            saved_evidence.append(evidence_row)
 
     return saved_evidence
 
@@ -560,20 +539,45 @@ def save_software_evidence(software_row, evidence_list, research_run):
             print(f"Invalid evidence direction: {evidence_direction}")
             evidence_direction = "neutral"
 
-        evidence_row = SoftwareEvidence(
-            id=uuid.uuid4(),
+        existing_evidence_rows = SoftwareEvidence.objects.filter(
             source=source_row,
-            research_run=research_run,
-            software_product=software_row,
-            claim_title=claim_title,
-            claim_description=claim_description,
-            evidence_excerpt=evidence.get("evidence_excerpt"),
-            evidence_direction=evidence_direction,
-            verification_status="unreviewed"
+            software_product=software_row
         )
 
-        evidence_row.save()
-        saved_evidence.append(evidence_row)
+        existing_evidence: SoftwareEvidence | None = None
+        for row in existing_evidence_rows:
+            if (
+                    normalize_claim_text(row.claim_title) == normalize_claim_text(claim_title)
+                    and normalize_claim_text(row.claim_description) == normalize_claim_text(claim_description)
+            ):
+                existing_evidence = row
+                break
+
+        if existing_evidence:
+            existing_evidence.claim_title = claim_title
+            existing_evidence.claim_description = claim_description
+            existing_evidence.evidence_direction = evidence_direction
+            if evidence.get("evidence_excerpt"):
+                existing_evidence.evidence_excerpt = evidence.get("evidence_excerpt")
+
+            existing_evidence.save()
+            saved_evidence.append(existing_evidence)
+
+        else:
+            evidence_row = SoftwareEvidence(
+                id=uuid.uuid4(),
+                source=source_row,
+                research_run=research_run,
+                software_product=software_row,
+                claim_title=claim_title,
+                claim_description=claim_description,
+                evidence_excerpt=evidence.get("evidence_excerpt"),
+                evidence_direction=evidence_direction,
+                verification_status="unreviewed"
+            )
+
+            evidence_row.save()
+            saved_evidence.append(evidence_row)
 
     return saved_evidence
 

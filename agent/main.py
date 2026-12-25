@@ -55,7 +55,7 @@ if __name__ == "__main__":
 
                 saved_devices.append(device_row)
 
-                device_measurements = save_device_measurements(device_row, device.get("measurements_supported"))
+                device_measurements = save_entity_measurements(device.get("measurements_supported"), device_row=device_row, software_row=None)
                 device_evidence = save_device_evidence(
                     evidence_list=device.get("evidence"),
                     research_run=research_run,
@@ -66,7 +66,7 @@ if __name__ == "__main__":
                 saved_device_evidence.extend(device_evidence)
 
                 for item in device_measurements:
-                    measurement_row = item["device_measurement"]
+                    measurement_row = item["saved_measurement"]
                     measurement_data = item["extracted_measurement"]
 
                     measurement_evidence = save_device_evidence(
@@ -93,7 +93,7 @@ if __name__ == "__main__":
 
                 saved_software.append(software_row)
 
-                software_measurements = save_software_measurements(software_row, software.get("measurements_supported"))
+                software_measurements = save_entity_measurements(software.get("measurements_supported"), device_row=None, software_row=software_row)
                 software_evidence = save_software_evidence(
                     software_row=software_row,
                     evidence_list=software.get("evidence"),
@@ -103,7 +103,7 @@ if __name__ == "__main__":
                 saved_software_evidence.extend(software_evidence)
 
                 for item in software_measurements:
-                    measurement_row = item["software_measurement"]
+                    measurement_row = item["saved_measurement"]
                     measurement_data = item["extracted_measurement"]
 
                     measurement_evidence = save_software_evidence(

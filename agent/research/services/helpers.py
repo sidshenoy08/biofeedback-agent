@@ -32,3 +32,13 @@ def parse_date(date_stamp):
 def get_no_sources(research_run):
     no_sources = ResearchRunSources.objects.filter(research_run=research_run).count()
     return no_sources
+
+
+def normalize_claim_text(value):
+    if not isinstance(value, str):
+        return ""
+
+    value = value.strip().lower()
+    value = re.sub(r"\s+", " ", value)
+
+    return value
